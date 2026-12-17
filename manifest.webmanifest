@@ -1,0 +1,9 @@
+{
+  "name": "GPS Lab 定位实验室",
+  "short_name": "GPS Lab",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#1268e8",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}

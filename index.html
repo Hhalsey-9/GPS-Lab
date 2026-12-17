@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1268e8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>GPS Lab</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f3f6fb}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{background:linear-gradient(135deg,#1268e8,#54a5ff);color:white;padding:25px 20px 22px;border-radius:0 0 24px 24px}
+h1{margin:0;font-size:27px}header p{margin:6px 0 0;opacity:.9;font-size:13px}
+main{padding:16px;max-width:700px;margin:auto}.card{background:white;border-radius:18px;padding:17px;margin-bottom:13px;box-shadow:0 5px 18px #2030500c}
+h2{font-size:16px;margin:0 0 13px}.muted{color:#748096;font-size:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:#f4f7fc;padding:12px;border-radius:12px}.metric b{display:block;font-size:18px;margin-top:5px;word-break:break-all}
+label{display:block;font-size:13px;color:#59657a;margin:10px 0 5px}input{width:100%;padding:12px;border:1px solid #dce3ef;border-radius:11px;font-size:16px;background:#fff}
+button{border:0;border-radius:12px;padding:12px 14px;background:#1268e8;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+button.secondary{background:#eaf1ff;color:#1558bd}button.dark{background:#26354d}button:disabled{opacity:.45}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+.notice{font-size:12px;line-height:1.55;color:#68758a;background:#f5f7fa;padding:11px;border-radius:11px}
+#map{height:190px;background:linear-gradient(135deg,#e8f0f9,#dce9f7);border-radius:14px;display:flex;align-items:center;justify-content:center;text-align:center;color:#63748b;padding:20px}
+footer{text-align:center;color:#8a95a7;font-size:11px;padding:8px 20px 25px}
+</style>
+</head>
+<body>
+<header><h1>📍 GPS Lab</h1><p>定位实验室 · 独立 GPS 测试工具 V1.0</p></header>
+<main>
+<section class="card">
+<h2>设备真实定位</h2>
+<div class="grid">
+<div class="metric"><span class="muted">纬度 Latitude</span><b id="lat">—</b></div>
+<div class="metric"><span class="muted">经度 Longitude</span><b id="lon">—</b></div>
+<div class="metric"><span class="muted">精度</span><b id="accuracy">—</b></div>
+<div class="metric"><span class="muted">状态</span><b id="status" style="font-size:14px">等待授权</b></div>
+</div>
+<div class="actions"><button id="locate">读取当前定位</button><button class="secondary" id="copy">复制坐标</button></div>
+</section>
+<section class="card">
+<h2>自定义测试坐标</h2>
+<div class="grid">
+<div><label for="inLat">纬度</label><input id="inLat" type="number" step="any" placeholder="例如 22.817"></div>
+<div><label for="inLon">经度</label><input id="inLon" type="number" step="any" placeholder="例如 108.366"></div>
+</div>
+<div class="actions"><button id="apply">载入测试坐标</button><button class="secondary" id="copyTest">复制测试坐标</button></div>
+<p class="muted">测试坐标只在 GPS Lab 内使用，不会改变 iOS 系统定位或其他 App 的定位。</p>
+</section>
+<section class="card">
+<h2>轨迹模拟</h2>
+<div id="map">轨迹预览区域<br><span class="muted">输入起点和终点后生成测试轨迹</span></div>
+<div class="grid">
+<div><label for="speed">模拟速度（km/h）</label><input id="speed" type="number" min="1" max="200" value="30"></div>
+<div><label for="steps">轨迹点数量</label><input id="steps" type="number" min="2" max="500" value="20"></div>
+</div>
+<div class="actions"><button id="generate">生成轨迹</button><button class="secondary" id="export" disabled>导出 GPX</button></div>
+<p id="routeInfo" class="muted">尚未生成轨迹。</p>
+</section>
+<section class="card">
+<h2>使用说明与限制</h2>
+<div class="notice">此版本是可添加到 iPhone 主屏幕的独立网页应用（PWA）。需要联网打开页面；定位读取需在 HTTPS 环境并由你授权。它可以读取设备位置、计算自定义坐标和生成 GPX 测试文件，但不能伪造系统 GPS、改变钉钉定位或绕过考勤验证。</div>
+</section>
+</main>
+<footer>GPS Lab · 本地计算为主 · 不会主动上传你的坐标</footer>
+<script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{})); }</script>
+<script>
+let real=null,test=null,route=[];
+const $=id=>document.getElementById(id);
+function fmt(n){return Number(n).toFixed(6)}
+$('locate').onclick=()=>{
+ if(!navigator.geolocation){$('status').textContent='不支持';return}
+ $('status').textContent='定位中…';
+ navigator.geolocation.getCurrentPosition(p=>{
+  real={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};
+  $('lat').textContent=fmt(real.lat);$('lon').textContent=fmt(real.lon);
+  $('accuracy').textContent=Math.round(real.acc)+' 米';$('status').textContent='已获取';
+ },e=>{$('status').textContent='获取失败';alert('无法获取定位：'+e.message+'。请检查 Safari 定位权限及网络环境。')},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+};
+$('copy').onclick=()=>copy(real?`${real.lat}, ${real.lon}`:'尚无真实定位');
+function copy(s){if(navigator.clipboard)navigator.clipboard.writeText(s).then(()=>alert('已复制')).catch(()=>alert(s));else alert(s)}
+$('apply').onclick=()=>{
+ const lat=Number($('inLat').value),lon=Number($('inLon').value);
+ if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat>90||lon < -180||lon>180){alert('请输入有效的经纬度');return}
+ test={lat,lon};alert('测试坐标已载入 GPS Lab：'+fmt(lat)+', '+fmt(lon));
+};
+$('copyTest').onclick=()=>copy(test?`${test.lat}, ${test.lon}`:'请先载入测试坐标');
+$('generate').onclick=()=>{
+ const a=real||test;
+ const b={lat:Number($('inLat').value),lon:Number($('inLon').value)};
+ if(!a||!Number.isFinite(b.lat)||!Number.isFinite(b.lon)||b.lat < -90||b.lat>90||b.lon < -180||b.lon>180){alert('请先读取真实定位，或先载入有效起点，并填写终点坐标');return}
+ const n=Math.max(2,Math.min(500,Number($('steps').value)||20));
+ route=Array.from({length:n},(_,i)=>({lat:a.lat+(b.lat-a.lat)*i/(n-1),lon:a.lon+(b.lon-a.lon)*i/(n-1)}));
+ const R=6371,rad=x=>x*Math.PI/180,dLat=rad(b.lat-a.lat),dLon=rad(b.lon-a.lon);
+ const h=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+ const km=2*R*Math.asin(Math.sqrt(h)),speed=Math.max(1,Number($('speed').value)||30);
+ $('routeInfo').textContent=`已生成 ${n} 个轨迹点 · 直线距离约 ${km.toFixed(2)} km · 按 ${speed} km/h 估算约 ${(km/speed*60).toFixed(1)} 分钟。`;
+ $('map').innerHTML=`起点：${fmt(a.lat)}, ${fmt(a.lon)}<br>↓<br>终点：${fmt(b.lat)}, ${fmt(b.lon)}<br><span class="muted">${n} 个模拟点</span>`;
+ $('export').disabled=false;
+};
+$('export').onclick=()=>{
+ const esc=s=>String(s).replace(/[<>&'"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
+ const body=route.map(p=>`<trkpt lat="${p.lat}" lon="${p.lon}"></trkpt>`).join('');
+ const xml=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="GPS Lab" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>GPS Lab Test Route</name><trkseg>${body}</trkseg></trk></gpx>`;
+ const blob=new Blob([xml],{type:'application/gpx+xml'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='gps-lab-test-route.gpx';a.click();URL.revokeObjectURL(url);
+};
+</script>
+</body></html>
